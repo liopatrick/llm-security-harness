@@ -33,7 +33,7 @@ harness/
   oracle.py       executes PoCs in the sandbox, checks canary/response
   telemetry.py    JSONL trace of every LLM call and tool call
 eval/             targets.yaml, ground truth, metrics
-docs/             thesis, evaluation design, disclosure policy
+docs/             thesis, evaluation design, threat model, disclosure policy, templates
 sandbox/          docker compose for isolated targets
 ```
 
@@ -112,6 +112,15 @@ for a real model.
 - A scope hook blocks any tool call touching anything outside the allowlisted target.
 - Target content (source, comments, READMEs) is treated as untrusted input to the model.
 - Use only on software you run yourself. Disclosure policy: [docs/disclosure.md](docs/disclosure.md).
+
+## Docs
+
+- [docs/thesis.md](docs/thesis.md): the question and hypothesis
+- [docs/evaluation.md](docs/evaluation.md): targets, ground truth, metrics, threats to validity
+- [docs/threat-model.md](docs/threat-model.md): what could go wrong in the harness itself
+- [docs/disclosure.md](docs/disclosure.md): how findings in other projects are handled
+- [docs/templates/finding.md](docs/templates/finding.md): finding report and severity rubric
+- [docs/results.md](docs/results.md): results (none yet)
 
 ## License
 
