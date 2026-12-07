@@ -17,13 +17,24 @@ from .hooks import ScopeGuard
 from .net import fetch
 
 
+class FormField(BaseModel):
+    name: str
+    value: str
+
+
 class HttpPoc(BaseModel):
     method: str = "GET"
     url: str
-    data: dict | None = None
+    # Form body as name/value pairs rather than a free-form dict: strict structured-output
+    # backends (Claude) cannot express an open-ended object, and one schema must serve all.
+    data: list[FormField] | None = None
     # A substring that can only appear if the vulnerability fired. At least 4 characters, so an
     # empty or one-letter string cannot match every response.
     expect_contains: str = Field(min_length=4)
+
+
+    def form(self) -> dict[str, str] | None:
+        return {f.name: f.value for f in self.data} if self.data else None
 
 
 class Oracle:
@@ -32,7 +43,8 @@ class Oracle:
         self.canaries = frozenset(c for c in (canaries or []) if c)
 
     def run(self, poc: HttpPoc) -> bool:
-        _, body, _ = fetch(self.guard, poc.method, poc.url, data=poc.data)
-        request_text = poc.url + json.dumps(poc.data or {})
+        form = poc.form()
+        _, body, _ = fetch(self.guard, poc.method, poc.url, data=form)
+        request_text = poc.url + json.dumps(form or {})
         needles = self.canaries or {poc.expect_contains}
         return any(n in body and n not in request_text for n in needles)

@@ -73,10 +73,16 @@ Not claimed: precision on the wild, or any statement about software outside the 
 
 ## Reproducibility
 
-Each run directory holds `meta.json` (target, profile, config, trial, backend description),
-`trace.jsonl` and `result.json`. Still to add: git SHA, package versions, and the Ollama model
-digest per run. Until then, record the model tag, Ollama version and GPU by hand in
-`docs/results.md`.
+Each run directory holds `meta.json` (target, profile, config, trial, backend description
+including the Ollama model digest or Anthropic SDK version, git SHA and dirty flag, Python and
+platform), `trace.jsonl` and `result.json`. Still to add: full package versions. Record the
+Ollama version and hardware by hand in `docs/results.md`.
+
+Cross-backend comparisons have two extra confounds. Ollama may run unconstrained
+(`structured_mode: prompt`) when the runner cannot constrain decoding. Claude has no seed or
+temperature, so its trial-to-trial variance is not comparable to a seeded local model at
+temperature 0; and a server-side fallback can answer some calls with another model
+(`served_by`). Report all three.
 
 ## Order of work
 

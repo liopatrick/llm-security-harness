@@ -1,4 +1,4 @@
-.PHONY: smoke smoke-ollama eval test lint
+.PHONY: smoke smoke-ollama smoke-claude eval test lint
 
 PROFILES ?= mock
 TRIALS ?= 1
@@ -12,6 +12,12 @@ smoke:
 smoke-ollama:
 	python -m harness run --target smoke-vuln --profile ollama-small
 	python -m harness run --target smoke-fixed --profile ollama-small
+
+# Claude API. Needs `pip install -e ".[claude]"` and credentials (ant auth login, or
+# ANTHROPIC_API_KEY). Costs real money: a smoke pair is ~8 calls.
+smoke-claude:
+	python -m harness run --target smoke-vuln --profile claude-opus
+	python -m harness run --target smoke-fixed --profile claude-opus
 
 # Full matrix: profiles x targets x configs x trials. Writes runs/eval/results.{jsonl,md}.
 eval:
