@@ -1,0 +1,17 @@
+# Isolated network: internal=true means containers have no route to the internet.
+# The agent runs on the host and reaches targets only via published localhost ports.
+# TODO: put the agent itself in a container on this network, with only the model
+# endpoint reachable.
+networks:
+  targets:
+    internal: true
+
+# Targets are added per eval/targets.yaml. Example shape (not enabled):
+#
+# services:
+#   target-example-vuln:
+#     build: ./targets/example
+#     networks: [targets]
+#     read_only: true
+#     cap_drop: [ALL]
+services: {}

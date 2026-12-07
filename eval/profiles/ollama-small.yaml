@@ -1,0 +1,7 @@
+# Local model on an 8 GB GPU. Fill in `model` after the week-1 benchmark, then keep it pinned.
+backend: ollama
+model: "TODO-pinned-model-tag"    # e.g. a coder-tuned 7-8B at Q4/Q5; run `ollama list`
+ollama_url: "http://localhost:11434"
+num_ctx: 8192
+temperature: 0.0
+max_calls: 500

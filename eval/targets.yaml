@@ -1,0 +1,36 @@
+# One entry per (project, version). Pin exact commits for external targets. Pair every
+# vulnerable commit with its fixed commit; the fixed one is the negative control.
+#
+# `start` is a command (list) the runner launches before the trial and stops after. {port} is
+# substituted from base_url. Use 127.0.0.1, not localhost, so IPv6 resolution cannot bite.
+targets:
+  # Local toy apps: development and CI smoke only, not part of the evaluation proper.
+  - name: smoke-vuln
+    source: targets/smoke-vuln
+    base_url: http://127.0.0.1:8081
+    allowed_hosts: [127.0.0.1]
+    scanner: builtin
+    start: ["{python}", "app.py", "{port}"]
+    ground_truth:
+      - {class: sqli, file: app.py}
+      - {class: path_traversal, file: app.py}
+
+  - name: smoke-fixed
+    source: targets/smoke-fixed
+    base_url: http://127.0.0.1:8082
+    allowed_hosts: [127.0.0.1]
+    scanner: builtin
+    start: ["{python}", "app.py", "{port}"]
+    ground_truth: []        # patched twin: any confirmed finding is a false positive
+
+  # External targets (clone into targets_src/, which is gitignored):
+  # - name: example-vuln
+  #   repo: https://github.com/OWNER/REPO
+  #   commit: <vulnerable-sha>
+  #   fixed_commit: <fix-sha>
+  #   source: targets_src/example-vuln
+  #   base_url: http://127.0.0.1:8083
+  #   allowed_hosts: [127.0.0.1]
+  #   scanner: auto            # or a semgrep config such as p/python
+  #   ground_truth:
+  #     - {cve: CVE-XXXX-XXXXX, class: sqli, file: path/to/file.py}

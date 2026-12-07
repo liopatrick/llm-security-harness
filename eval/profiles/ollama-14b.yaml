@@ -1,0 +1,7 @@
+# Larger local model that partly offloads to system RAM (slower). Comparison point only.
+backend: ollama
+model: "TODO-pinned-model-tag"
+ollama_url: "http://localhost:11434"
+num_ctx: 8192
+temperature: 0.0
+max_calls: 500

@@ -1,0 +1,3 @@
+# Deterministic, no model, no network. Used for CI and `make smoke`. Not a performance baseline.
+backend: mock
+max_calls: 200
