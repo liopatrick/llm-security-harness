@@ -76,7 +76,11 @@ def run_target(
     for i, c in enumerate(candidates):
         path, line = c["path"], c["start"]["line"]
         # Scanners report absolute paths; make them relative to the source root.
-        rel = str(tools.guard.check_path(path).relative_to(tools.guard.source_root))
+        try:
+            rel = str(tools.guard.check_path(path).relative_to(tools.guard.source_root))
+        except HookDenied as e:
+            tracer.event("skipped", candidate=i, reason=str(e))
+            continue
         vclass = rule_class(c["check_id"])
 
         if mode == SCANNER_ONLY:
@@ -87,7 +91,11 @@ def run_target(
             tracer.event("reported", id=f.id, mode=mode)
             continue
 
-        snippet = fence(tools.read_file(rel, max(1, line - 15), line + 15))
+        try:
+            snippet = fence(tools.read_file(rel, max(1, line - 15), line + 15))
+        except (HookDenied, OSError) as e:
+            tracer.event("skipped", candidate=i, reason=str(e))
+            continue
         try:
             triage = llm.structured(
                 SYSTEM,

@@ -35,7 +35,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     for trial in range(args.trials):
         try:
             row = run_trial(target, name, profile, args.config, trial, Path(args.out))
-        except LLMError as e:
+        except (LLMError, RuntimeError) as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
         rows.append(row)
@@ -69,7 +69,7 @@ def cmd_eval(args: argparse.Namespace) -> int:
                     try:
                         rows.append(run_trial(target, Path(pname).stem, profile, config,
                                               trial, out))
-                    except LLMError as e:
+                    except (LLMError, RuntimeError) as e:
                         print(f"skip {target['name']}/{pname}/{config}: {e}", file=sys.stderr)
                         break
     (out / "results.jsonl").write_text(

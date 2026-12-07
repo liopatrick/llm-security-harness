@@ -26,5 +26,8 @@ include = ["harness*"]
 [tool.ruff]
 line-length = 100
 
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "RUF"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

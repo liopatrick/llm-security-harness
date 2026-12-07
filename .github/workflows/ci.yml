@@ -22,5 +22,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
+      - run: ruff check .
       # Offline only: unit tests plus the mock-backend end-to-end run. No model, no network.
       - run: pytest -q

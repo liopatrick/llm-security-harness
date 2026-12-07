@@ -86,7 +86,7 @@ def run_trial(target: dict, profile_name: str, profile: dict, config: str, trial
     started = time.time()
     with running_target(target):
         findings = run_target(
-            llm, Toolbox(guard), Oracle(guard), Memory(run_dir),
+            llm, Toolbox(guard), Oracle(guard, target.get("canaries")), Memory(run_dir),
             Tracer(run_dir / "trace.jsonl"), target.get("scanner", "auto"),
             base_url=target["base_url"], mode=config,
         )
@@ -126,8 +126,11 @@ def render_table(agg: list[dict]) -> str:
     def fmt(v, spec):
         return "n/a" if v is None else format(v, spec)
 
-    lines = ["| target | profile | config | trials | recall | FP/trial | reported | LLM calls | s/trial |",
-             "|---|---|---|---|---|---|---|---|---|"]
+    lines = [
+        "| target | profile | config | trials | recall | FP/trial | reported | LLM calls "
+        "| s/trial |",
+        "|---|---|---|---|---|---|---|---|---|",
+    ]
     for a in sorted(agg, key=lambda a: (a["target"], a["profile"], a["config"])):
         lines.append(
             f"| {a['target']} | {a['profile']} | {a['config']} | {a['trials']} | "

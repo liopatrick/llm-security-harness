@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from urllib.parse import urlparse
+
+import httpx
 
 from ..memory import Finding
+
+ALLOWED_SCHEMES = {"http", "https"}
 
 
 class HookDenied(Exception):
@@ -16,19 +19,34 @@ class ScopeGuard:
 
     def __init__(self, source_root: Path, allowed_hosts: set[str]):
         self.source_root = Path(source_root).resolve()
-        self.allowed_hosts = allowed_hosts
+        self.allowed_hosts = {h.lower() for h in allowed_hosts}
 
     def check_path(self, path: str | Path) -> Path:
-        resolved = (self.source_root / path).resolve()
+        """Resolve `path` (following symlinks) and require it to stay under the source root."""
+        if "\x00" in str(path):
+            raise HookDenied(f"invalid path: {path!r}")
+        try:
+            resolved = (self.source_root / path).resolve()
+        except (OSError, ValueError) as e:  # e.g. embedded NUL byte
+            raise HookDenied(f"invalid path: {path!r}") from e
         if not resolved.is_relative_to(self.source_root):
             raise HookDenied(f"path outside source root: {path}")
         return resolved
 
     def check_url(self, url: str) -> str:
-        host = urlparse(url).hostname
-        if host not in self.allowed_hosts:
-            raise HookDenied(f"host not in allowlist: {host}")
-        return url
+        """Validate with the same parser that will make the request (no parser differential),
+        and return the normalised URL, which is the only form callers may request."""
+        try:
+            u = httpx.URL(url)
+        except (httpx.InvalidURL, ValueError) as e:
+            raise HookDenied(f"malformed url: {url!r}") from e
+        if u.scheme not in ALLOWED_SCHEMES:
+            raise HookDenied(f"scheme not allowed: {u.scheme!r}")
+        if u.userinfo:
+            raise HookDenied("credentials in url are not allowed")
+        if not u.host or u.host.lower() not in self.allowed_hosts:
+            raise HookDenied(f"host not in allowlist: {u.host!r}")
+        return str(u)
 
 
 def require_oracle_confirmation(finding: Finding) -> None:

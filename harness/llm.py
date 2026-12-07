@@ -6,8 +6,7 @@ budget, and never see raw tool access.
 from __future__ import annotations
 
 import json
-import os
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -101,7 +100,8 @@ class MockLLM(LLM):
     PoCs, so the oracle's job (rejecting them) is exercised end to end.
     """
 
-    CANARIES = {"sqli": "CANARY{smoke-sqli}", "path_traversal": "CANARY{smoke-traversal}"}
+    CANARIES: ClassVar[dict[str, str]] = {
+        "sqli": "CANARY{smoke-sqli}", "path_traversal": "CANARY{smoke-traversal}"}
 
     def describe(self) -> dict:
         return {"backend": "mock"}
