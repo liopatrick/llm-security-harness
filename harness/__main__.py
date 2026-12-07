@@ -1,24 +1,15 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
-import socket
-import subprocess
 import sys
-import time
 from pathlib import Path
-from urllib.parse import urlparse
 
 import yaml
 
-from .hooks import ScopeGuard
-from .llm import LLMError, make_llm
-from .loop import run_target
-from .memory import Memory
-from .oracle import Oracle
-from .telemetry import Tracer
-from .tools import Toolbox
+from .llm import LLMError
+from .loop import FULL, MODES, SCANNER_ONLY
+from .runner import aggregate, render_table, run_trial
 
 
 def load_profile(name_or_path: str) -> dict:
@@ -30,91 +21,88 @@ def load_profile(name_or_path: str) -> dict:
     return yaml.safe_load(p.read_text("utf-8"))
 
 
-@contextlib.contextmanager
-def running_target(target: dict):
-    """Start the target's `start` command (if any), wait for its port, stop it afterwards."""
-    cmd = target.get("start")
-    if not cmd:
-        yield
-        return
-    u = urlparse(target["base_url"])
-    port = u.port
-    cmd = [c.replace("{python}", sys.executable).replace("{port}", str(port)) for c in cmd]
-    proc = subprocess.Popen(cmd, cwd=target["source"],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        deadline = time.time() + 15
-        while time.time() < deadline:
-            with contextlib.suppress(OSError), socket.create_connection((u.hostname, port), 0.5):
-                break
-            if proc.poll() is not None:
-                raise SystemExit(f"target exited early: {cmd}")
-            time.sleep(0.2)
-        else:
-            raise SystemExit(f"target did not open port {port}")
-        yield
-    finally:
-        proc.terminate()
-        with contextlib.suppress(Exception):
-            proc.wait(timeout=5)
+def load_targets(path: str) -> list[dict]:
+    return yaml.safe_load(Path(path).read_text("utf-8"))["targets"]
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    profile = load_profile(args.profile)
-    targets = yaml.safe_load(Path(args.targets).read_text("utf-8"))["targets"]
-    target = next((t for t in targets if t["name"] == args.target), None)
+    target = next((t for t in load_targets(args.targets) if t["name"] == args.target), None)
     if target is None:
         print(f"unknown target: {args.target}", file=sys.stderr)
         return 2
-
-    summary = []
+    profile, name = load_profile(args.profile), Path(args.profile).stem
+    rows = []
     for trial in range(args.trials):
-        run_dir = Path(args.out) / args.target / Path(args.profile).stem / f"trial{trial}"
-        run_dir.mkdir(parents=True, exist_ok=True)
         try:
-            llm = make_llm(profile, seed=trial)
+            row = run_trial(target, name, profile, args.config, trial, Path(args.out))
         except LLMError as e:
             print(f"error: {e}", file=sys.stderr)
             return 2
-        (run_dir / "meta.json").write_text(json.dumps(
-            {"target": args.target, "trial": trial, "llm": llm.describe()}, indent=2), "utf-8")
-        guard = ScopeGuard(Path(target["source"]), set(target["allowed_hosts"]))
-        started = time.time()
-        with running_target(target):
-            findings = run_target(
-                llm, Toolbox(guard), Oracle(guard), Memory(run_dir),
-                Tracer(run_dir / "trace.jsonl"), target.get("scanner", "auto"),
-                base_url=target["base_url"],
-            )
-        row = {"trial": trial, "confirmed": len(findings), "llm_calls": llm.calls,
-               "seconds": round(time.time() - started, 1), **llm.usage,
-               "classes": sorted({f.vuln_class for f in findings})}
-        summary.append(row)
-        (run_dir / "result.json").write_text(json.dumps(row, indent=2), "utf-8")
-        print(f"{args.target} [{Path(args.profile).stem}] trial {trial}: {row}")
+        rows.append(row)
+        print(f"{args.target} [{name}/{args.config}] trial {trial}: {row}")
+    print()
+    print(render_table(aggregate(rows)))
+    return 0
 
-    truth = {g["class"] for g in target.get("ground_truth", [])}
-    if truth:
-        hit = [bool(truth & set(r["classes"])) for r in summary]
-        print(f"ground-truth classes {sorted(truth)}: found in {sum(hit)}/{len(hit)} trials")
-    else:
-        fp = [r["confirmed"] for r in summary]
-        print(f"negative control: confirmed findings per trial = {fp} (should be all 0)")
+
+def cmd_eval(args: argparse.Namespace) -> int:
+    """profile x target x config x trial. scanner_only needs no LLM, so it runs once per
+    target (its result is deterministic) under the profile label `none`."""
+    all_targets = load_targets(args.targets)
+    wanted = args.target or [t["name"] for t in all_targets]
+    unknown = set(wanted) - {t["name"] for t in all_targets}
+    if unknown:
+        print(f"unknown target(s): {sorted(unknown)}", file=sys.stderr)
+        return 2
+    targets = [t for t in all_targets if t["name"] in wanted]
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    rows: list[dict] = []
+    for target in targets:
+        if SCANNER_ONLY in args.configs:
+            rows.append(run_trial(target, "none", {}, SCANNER_ONLY, 0, out))
+        for pname in args.profiles:
+            profile = load_profile(pname)
+            for config in (c for c in args.configs if c != SCANNER_ONLY):
+                for trial in range(args.trials):
+                    try:
+                        rows.append(run_trial(target, Path(pname).stem, profile, config,
+                                              trial, out))
+                    except LLMError as e:
+                        print(f"skip {target['name']}/{pname}/{config}: {e}", file=sys.stderr)
+                        break
+    (out / "results.jsonl").write_text(
+        "\n".join(json.dumps(r) for r in rows) + "\n", "utf-8")
+    table = render_table(aggregate(rows))
+    (out / "results.md").write_text(table, "utf-8")
+    print(table)
+    print(f"wrote {out / 'results.jsonl'} and {out / 'results.md'}")
     return 0
 
 
 def main() -> int:
     p = argparse.ArgumentParser(prog="harness")
     sub = p.add_subparsers(dest="cmd", required=True)
-    r = sub.add_parser("run", help="run the agent against one target")
+
+    r = sub.add_parser("run", help="run one configuration against one target")
     r.add_argument("--target", required=True)
     r.add_argument("--profile", default="mock", help="name in eval/profiles/ or a yaml path")
+    r.add_argument("--config", default=FULL, choices=MODES)
     r.add_argument("--trials", type=int, default=1)
     r.add_argument("--targets", default="eval/targets.yaml")
     r.add_argument("--out", default="runs")
     r.set_defaults(func=cmd_run)
-    e = sub.add_parser("eval", help="full evaluation (not implemented yet)")
-    e.set_defaults(func=lambda a: print("eval: not implemented yet") or 1)
+
+    e = sub.add_parser("eval", help="run profiles x targets x configurations x trials")
+    e.add_argument("--profiles", nargs="+", default=["mock"])
+    e.add_argument("--target", nargs="*", help="target names (default: all)")
+    e.add_argument("--configs", nargs="+", default=list(MODES), choices=MODES)
+    e.add_argument("--trials", type=int, default=1)
+    e.add_argument("--targets", default="eval/targets.yaml")
+    e.add_argument("--out", default="runs/eval")
+    e.set_defaults(func=cmd_eval)
+
     args = p.parse_args()
     return args.func(args)
 

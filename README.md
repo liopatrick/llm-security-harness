@@ -4,9 +4,10 @@ A small, reproducible harness that lets a **local LLM** act as a white-box vulne
 
 > **Status: early scaffold, not yet evaluated.** The pipeline runs end to end offline against two
 > toy apps using a mock backend, which shows the plumbing and the oracle work. It says nothing
-> about how well a real model finds vulnerabilities. Not built yet: Claude API backend, the full
-> `eval` command and ablations, real-world targets, the Docker sandbox. Results will go in
-> `docs/results.md` once the evaluation runs.
+> about how well a real model finds vulnerabilities. The `eval` command and the three-way
+> ablation exist but have only been run with the mock. Not built yet: Claude API backend,
+> real-world targets, the Docker sandbox. Results will go in `docs/results.md` once a real
+> model is evaluated.
 
 ## Thesis
 
@@ -63,6 +64,27 @@ make smoke     # prints confirmed findings for smoke-vuln and smoke-fixed
 
 The toy apps in `targets/` bind to 127.0.0.1 and exist only for this.
 
+## Configurations and the eval command
+
+Three configurations share one loop, so the ablation compares like with like:
+
+| Config | What it does |
+|---|---|
+| `scanner_only` | reports every scanner candidate; no LLM |
+| `harness_no_oracle` | LLM triage decides; nothing is executed |
+| `harness_full` | LLM triage, PoC generation, and the oracle must confirm |
+
+```bash
+python -m harness eval --profiles mock                       # all targets, all configs
+python -m harness eval --profiles ollama-small --trials 5    # once a model is pinned
+python -m harness run --target smoke-vuln --config harness_full --profile mock
+```
+
+`eval` writes `results.jsonl` (one row per trial) and `results.md` (aggregated table) under
+`runs/eval/`. Findings are scored against `ground_truth` in `eval/targets.yaml` by
+(class, file): recall on vulnerable targets, false positives on patched ones.
+`scanner_only` is deterministic, so it runs once per target.
+
 ## Requirements
 
 - Python 3.11+
@@ -81,7 +103,8 @@ ollama pull <model-tag>                              # then set `model` in eval/
 make smoke-ollama                                    # same targets, real local model
 ```
 
-The planned one-command reproduction is `make eval`. It is not implemented yet.
+`make eval` runs the full matrix with the mock profile. Use `make eval PROFILES="ollama-small"`
+for a real model.
 
 ## Safety
 

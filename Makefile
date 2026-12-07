@@ -1,4 +1,7 @@
-.PHONY: smoke smoke-all eval test lint
+.PHONY: smoke smoke-ollama eval test lint
+
+PROFILES ?= mock
+TRIALS ?= 1
 
 # Deterministic, offline: mock backend against the vulnerable and the patched toy app.
 smoke:
@@ -10,8 +13,9 @@ smoke-ollama:
 	python -m harness run --target smoke-vuln --profile ollama-small
 	python -m harness run --target smoke-fixed --profile ollama-small
 
+# Full matrix: profiles x targets x configs x trials. Writes runs/eval/results.{jsonl,md}.
 eval:
-	python -m harness eval
+	python -m harness eval --profiles $(PROFILES) --trials $(TRIALS)
 
 test:
 	pytest
