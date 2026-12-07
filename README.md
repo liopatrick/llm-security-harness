@@ -2,7 +2,11 @@
 
 A small, reproducible harness that lets a **local LLM** act as a white-box vulnerability researcher against open-source apps, with deterministic tools doing the heavy lifting and an **execution oracle** deciding what counts as a finding.
 
-> Status: Phase 1 scaffold. Nothing here is evaluated yet. Results will be added to `docs/results.md` once the evaluation runs.
+> **Status: early scaffold, not yet evaluated.** The pipeline runs end to end offline against two
+> toy apps using a mock backend, which shows the plumbing and the oracle work. It says nothing
+> about how well a real model finds vulnerabilities. Not built yet: Claude API backend, the full
+> `eval` command and ablations, real-world targets, the Docker sandbox. Results will go in
+> `docs/results.md` once the evaluation runs.
 
 ## Thesis
 
