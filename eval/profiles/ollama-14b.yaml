@@ -5,3 +5,11 @@ ollama_url: "http://localhost:11434"
 num_ctx: 8192
 temperature: 0.0
 max_calls: 500
+timeout: 300            # seconds per call
+# auto: grammar-constrained `format`, falling back to schema-in-prompt when the server cannot
+# constrain (Ollama's MLX runner returns 501). result.json records `structured_mode`.
+structured: "auto"
+# Thinking models (e.g. qwen3.5) can think past any timeout on these narrow tasks.
+# false measured ~26 s per triage call on an M2 / 16 GB; null leaves the model default.
+think: false
+num_predict: 2048       # hard cap on output tokens per call

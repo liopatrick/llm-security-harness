@@ -10,12 +10,13 @@ this loop so the ablation compares like with like:
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel
 
 from .hooks import HookDenied, require_oracle_confirmation
-from .llm import LLM, BudgetExceeded, LLMError
+from .llm import LLM, BudgetExceeded, LLMError, RefusalError
 from .memory import Finding, Memory
 from .oracle import HttpPoc, Oracle
 from .telemetry import Tracer
@@ -34,9 +35,14 @@ SYSTEM = (
 )
 
 
+# Fixed labels, shared with eval/targets.yaml ground truth. Free text ("SQL Injection") would
+# never match the scorer's exact class comparison, so a correct triage would score as an FP.
+VulnClass = Literal["sqli", "path_traversal", "command_injection", "ssrf", "xss", "other"]
+
+
 class Triage(BaseModel):
     exploitable: bool
-    vuln_class: str
+    vuln_class: VulnClass
     reasoning: str
 
 
@@ -107,7 +113,8 @@ def run_target(
             tracer.event("budget_exceeded", candidate=i, error=str(e))
             break
         except LLMError as e:
-            tracer.event("llm_error", candidate=i, error=str(e))
+            tracer.event("llm_error", candidate=i, error=str(e),
+                         refusal=isinstance(e, RefusalError))
             continue
         tracer.event("triage", candidate=i, file=rel, line=line, **triage.model_dump())
         if not triage.exploitable:
@@ -129,12 +136,15 @@ def run_target(
                 f"<code>\n{snippet}\n</code>",
                 HttpPoc,
             )
+            tracer.event("poc", candidate=i, **poc.model_dump())
             ok = oracle.run(poc)
+            tracer.event("oracle", candidate=i, confirmed=ok)
         except BudgetExceeded as e:
             tracer.event("budget_exceeded", candidate=i, error=str(e))
             break
         except (LLMError, HookDenied, httpx.HTTPError) as e:
-            tracer.event("poc_error", candidate=i, error=str(e))
+            tracer.event("poc_error", candidate=i, error=str(e),
+                         refusal=isinstance(e, RefusalError))
             continue
 
         f = Finding(

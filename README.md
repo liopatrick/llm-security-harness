@@ -5,8 +5,8 @@ A small, reproducible harness that lets a **local LLM** act as a white-box vulne
 > **Status: early scaffold, not yet evaluated.** The pipeline runs end to end offline against two
 > toy apps using a mock backend, which shows the plumbing and the oracle work. It says nothing
 > about how well a real model finds vulnerabilities. The `eval` command and the three-way
-> ablation exist but have only been run with the mock. Not built yet: Claude API backend,
-> real-world targets, the Docker sandbox. Results will go in `docs/results.md` once a real
+> ablation exist but have only been run with the mock and on the toy apps. Built: mock, Ollama
+> and Claude API backends. Not built yet: real-world targets, the Docker sandbox. Results will go in `docs/results.md` once a real
 > model is evaluated.
 
 ## Thesis
@@ -26,7 +26,7 @@ How far can harness design (deterministic candidate generation, narrow LLM tasks
 ```
 harness/
   loop.py         plan -> act -> observe loop with a hard step budget
-  llm.py          local model client (Ollama), JSON-schema constrained output
+  llm.py          backends (mock, Ollama, Claude API), JSON-schema constrained output
   tools/          deterministic tools (semgrep, file read, grep, http)
   hooks/          scope guard, command allowlist, no-finding-without-PoC gate
   memory.py       notes + findings state kept on disk
@@ -44,9 +44,31 @@ A run is configured by a profile in `eval/profiles/`, chosen with `--profile`:
 | Profile | Backend | Status |
 |---|---|---|
 | `mock` | deterministic test double, no model, no network | works; used by tests and `make smoke` |
-| `ollama-small` | local 7-8B model via Ollama | works once you pin `model` |
+| `ollama-small` | local ~9B model via Ollama (pinned: `qwen3.5:9b`) | works |
 | `ollama-14b` | larger local model, partly offloaded to RAM | works once you pin `model` |
-| Claude API | not implemented | requesting it gives a clear error |
+| `claude-opus` | Claude Opus 5.5 via the Anthropic API | works; needs credentials, costs money |
+
+Every run records what produced it in `meta.json` (git SHA and dirty flag, Python, backend
+model, Ollama model digest or Anthropic SDK version) and in `result.json`:
+
+- `structured_mode` (Ollama): `grammar` when decoding was schema-constrained, `prompt` when the
+  server could not constrain it and the schema went in the prompt instead. Ollama's MLX runner
+  cannot constrain output, so `auto` falls back. The two are not comparable; report which.
+- `refusals` and `served_by` (Claude): declined requests, and which model actually answered
+  each call when server-side fallback is on.
+- `status`: `backend_failed` when no LLM call produced a valid answer. Those trials are
+  excluded from tables so a broken backend cannot pass as "recall 0".
+
+### Claude API setup
+
+```bash
+pip install -e ".[claude]"
+ant auth login            # or: export ANTHROPIC_API_KEY=...
+make smoke-claude
+```
+
+Claude Opus 5.5 takes no `temperature` or `seed`, so trials vary; use `--trials 5`. `effort`
+in the profile is the depth/cost control.
 
 The mock backend is not a baseline. It marks every candidate exploitable, so it only shows that
 the pipeline and the oracle work: on `smoke-vuln` the oracle confirms both bugs, and on
@@ -89,8 +111,9 @@ python -m harness run --target smoke-vuln --config harness_full --profile mock
 
 - Python 3.11+
 - Docker (WSL2 backend on Windows)
-- Ollama (or any OpenAI-compatible local server) on the host, with a pinned model tag
-- Tested hardware target: 8 GB VRAM GPU, 32 GB RAM
+- Ollama on the host, with a pinned model tag (and/or Anthropic API credentials)
+- Tested on: Apple M2, 16 GB unified memory (Ollama 0.40, MLX runner). Design target: 8 GB
+  VRAM GPU, 32 GB RAM
 
 ## Quick start
 

@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.5"]
+claude = ["anthropic>=2.18,<3"]
 
 [project.scripts]
 harness = "harness.__main__:main"

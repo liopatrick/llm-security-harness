@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 from pydantic import ValidationError
 
@@ -55,7 +57,12 @@ def test_fetch_rejects_odd_methods(guard):
 
 # ---- paths ---------------------------------------------------------------------------------
 
-@pytest.mark.parametrize("p", ["../x", "a/../../x", "/etc/passwd", "C:\\Windows\\win.ini"])
+@pytest.mark.parametrize("p", [
+    "../x", "a/../../x", "/etc/passwd",
+    # Absolute only on Windows; on POSIX it is a legal (in-root) file name.
+    pytest.param("C:\\Windows\\win.ini", marks=pytest.mark.skipif(
+        sys.platform != "win32", reason="drive paths are absolute only on Windows")),
+])
 def test_path_escapes_denied(guard, p):
     with pytest.raises(HookDenied):
         guard.check_path(p)

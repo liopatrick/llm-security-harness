@@ -42,6 +42,11 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"{args.target} [{name}/{args.config}] trial {trial}: {row}")
     print()
     print(render_table(aggregate(rows)))
+    failed = [r for r in rows if r["status"] != "ok"]
+    if failed:
+        print(f"error: {len(failed)} trial(s) had every LLM call fail; see trace.jsonl "
+              "(excluded from the table)", file=sys.stderr)
+        return 2
     return 0
 
 
@@ -74,6 +79,10 @@ def cmd_eval(args: argparse.Namespace) -> int:
                         break
     (out / "results.jsonl").write_text(
         "\n".join(json.dumps(r) for r in rows) + "\n", "utf-8")
+    failed = [r for r in rows if r.get("status", "ok") != "ok"]
+    for r in failed:
+        print(f"warning: {r['target']}/{r['profile']}/{r['config']} trial {r['trial']}: every "
+              "LLM call failed; excluded from the table", file=sys.stderr)
     table = render_table(aggregate(rows))
     (out / "results.md").write_text(table, "utf-8")
     print(table)

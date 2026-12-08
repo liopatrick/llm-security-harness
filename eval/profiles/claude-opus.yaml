@@ -1,0 +1,16 @@
+# Claude API backend. Needs credentials: `ant auth login`, or export ANTHROPIC_API_KEY.
+# Install the SDK with: pip install -e ".[claude]"
+#
+# Claude Opus 5.5 takes no temperature or seed, so trials genuinely vary; run N>=5 per cell.
+# Thinking is always on; `effort` (low|medium|high|xhigh|max) is the depth/cost control.
+# Pricing at time of writing: $4 / $20 per 1M input / output tokens. A smoke run is ~8 calls.
+backend: claude
+model: "claude-opus-5-5"
+effort: "medium"
+max_tokens: 16000
+# Server-side fallback when Opus declines a request (security work can trip the `cyber`
+# classifier). Calls served by another model are counted per model in result.json
+# (`served_by`), so fallbacks never contaminate the model attribution. Set to null to disable
+# and count declines as `refusals` instead.
+fallbacks: "default"
+max_calls: 200
